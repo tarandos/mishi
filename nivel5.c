@@ -143,12 +143,19 @@ int internal_export(char **args);
 int internal_fg(char **args);
 int internal_help(char **args); // no feia falta ficar-la però era fàcil d afegir
 int internal_jobs(char **args);
+int internal_pwd(char **args);
 int internal_source(char **args);
 
 /* signal handling */
 void ctrlc(int signum);
 void ctrlz(int signum);
 void reaper(int signum);
+
+/* colors */
+void hue_to_rgb(int h, int *r, int *g, int *b);
+size_t visible_len(const char *s);
+void print_gradient(const char *s, size_t *idx, size_t total, int bold);
+void print_rainbow(const char *s, size_t *idx, int bold);
 
 /* =-------------------= globals =-------------------= */
 
@@ -203,7 +210,9 @@ int main(int argc, const char **argv) {
     signal(SIGTSTP, ctrlz);  // SIGTSTP --> senyal control-z
 
     // x no liarla amb els colors
-    use_color = isatty(STDOUT_FILENO);
+    char *no_color = getenv("NO_COLOR");
+	if (no_color != NULL && no_color[0] != '\0' && !isatty(STDOUT_FILENO))
+		use_color = 0;
 
     // bucle principal
     while (1) {
@@ -318,7 +327,12 @@ int launch_external(char **args, int is_bg) {
 
         /* execvp() executa els arguments */
         if (execvp(args[0], args) == -1) {
-            fprintf(stderr, "%s: %s\n", args[0], strerror(errno));
+            if (errno == ENOENT) {
+                /* enlloc d 'no such file ...', que digui 'command not found' */
+            fprintf(stderr, "%s: command not found\n", args[0]);
+            } else {
+                fprintf(stderr, "%s: %s\n", args[0], strerror(errno));
+            }
             exit(EXIT_FAILURE); /* Si retorna, mata el fill */
         }
     } else if (pid < 0) {
@@ -352,82 +366,6 @@ int launch_external(char **args, int is_bg) {
     return MISHI_OK;
 }
 
-/*
- * converteix un to (0..359) a RGB amb saturació i valor màxims
- */
-void hue_to_rgb(int h, int *r, int *g, int *b) {
-    hue_offset += 15;
-    int max_val = 220;  // 255 és uuna mica massa
-    int min_val = 60;   // 0 tb
-    h = (h + hue_offset) % 360;
-    int up   = max_val * (h % 60) / 60;
-    int down = max_val - up;
-
-    switch (h / 60) {
-    case 0:  *r = max_val;  *g = up;        *b = min_val;   break;
-    case 1:  *r = down;     *g = max_val;   *b = min_val;   break;
-    case 2:  *r = min_val;  *g = max_val;   *b = up;        break;
-    case 3:  *r = min_val;  *g = down;      *b = max_val;   break;
-    case 4:  *r = up;       *g = min_val;   *b = max_val;   break;
-    default: *r = max_val;  *g = min_val;   *b = down;      break;
-    }
-}
-
-/* compta caràcters visibles (sense espais ni bytes de continuació UTF-8) */
-size_t visible_len(const char *s) {
-    size_t n = 0;
-    for (; *s != '\0'; s++) {
-        unsigned char c = (unsigned char)*s;
-        if (c != ' ' && (c & 0xC0) != 0x80) n++;
-    }
-    return n;
-}
-
-
-/*
- * escriu `s` amb un degradat: el tó va de 0 (vermell) a 300 (magenta)
- * repartit entre `total` caràcters visibles. `*idx` continua entre crides.
- */
-void print_gradient(const char *s, size_t *idx, size_t total, int bold) {
-    for (; *s != '\0'; s++) {
-        unsigned char c = (unsigned char)*s;
-
-        if (c == ' ') {
-            putchar(c);
-            continue;
-        }
-        if ((c & 0xC0) != 0x80) { /* primer byte d'un caràcter */
-            int h = total > 1 ? (int)(*idx * 300 / (total - 1)) : 0;
-            int r, g, b;
-            hue_to_rgb(h, &r, &g, &b);
-            printf("%s\x1b[38;2;%d;%d;%dm", bold ? BOLD : "", r, g, b);
-            (*idx)++;
-        }
-        putchar(c);
-    }
-    printf(RESET);
-}
-
-/*
- * escriu `s` caràcter a caràcter, amb un color diferent cada vegada.
- * `*idx` guarda la posició dins l'arc perquè continuï entre crides.
- */
-void print_rainbow(const char *s, size_t *idx, int bold) {
-    for (; *s != '\0'; s++) {
-        unsigned char c = (unsigned char)*s;
-
-        if (c == ' ') {
-            putchar(c);
-            continue;
-        }
-        /* no tallar un caràcter UTF-8: només coloram el primer byte */
-        if ((c & 0xC0) != 0x80) {
-            printf("%s%s", bold ? BOLD : "", rainbow[(*idx)++ % ARRAY_LEN(rainbow)]);
-        }
-        putchar(c);
-    }
-    printf(RESET);
-}
 
 /*
  * imprimeix el prompt a partir de les variables d'entorn USER i PWD
@@ -457,7 +395,7 @@ int print_prompt() {
     //printf( "[" GREEN "%s" RESET GRAY " :: " RESET BLUE "%s%s" RESET "] " BOLD "$" RESET " ", user, tilde, path);
     //return EXIT_SUCCESS;
 
-     char buf[COMMAND_LINE_SIZE];
+    char buf[COMMAND_LINE_SIZE];
     snprintf(buf, sizeof buf, "[%s :: %s%s]", user, tilde, path);
 
     if (use_color) {
@@ -586,7 +524,7 @@ int internal_cd(char **args) {
     }
 
     /* Actualitzar PWD i OLDPWD. */
-    char buf[MAX_PATH_LEN];
+    char buf[MAX_PATH_LEN*2]; // 128 m ha parescut poc
     if (getcwd(buf, sizeof buf) == NULL) {
         fprintf(stderr, "%s: cd: getcwd: %s\n", program_name, strerror(errno));
         return MISHI_ERR;
@@ -686,6 +624,20 @@ int internal_jobs(char **args) {
         fprintf(stdout, "[%d] %d\t%c\t%s\n", i, jobs_list[i].pid,
                jobs_list[i].estat, jobs_list[i].cmd);
     }
+    return MISHI_OK;
+}
+
+/*
+ * printeja el pwd a partir de la variable d'entorn
+ */
+int internal_pwd(char **args) {
+    (void)args;
+    const char *pwd  = getenv("PWD");
+
+    if (pwd == NULL)
+        pwd = "";
+
+    fprintf(stdout, "%s", pwd);
     return MISHI_OK;
 }
 
@@ -907,7 +859,85 @@ int jobs_list_remove(int pos) {
 }
 
 
-/* -------------------  ------------------- */
+/* ------------------- colors ------------------- */
 /* https://en.wikipedia.org/wiki/ANSI_escape_code
  * https://en.wikipedia.org/wiki/HSL_and_HSV
+ * https://no-color.org/
  */
+
+/*
+ * converteix un to (0..359) a RGB amb saturació i valor màxims
+ */
+void hue_to_rgb(int h, int *r, int *g, int *b) {
+    hue_offset += 15;
+    int max_val = 220;  // 255 és uuna mica massa
+    int min_val = 60;   // 0 tb
+    h = (h + hue_offset) % 360;
+    int up   = max_val * (h % 60) / 60;
+    int down = max_val - up;
+
+    switch (h / 60) {
+    case 0:  *r = max_val;  *g = up;        *b = min_val;   break;
+    case 1:  *r = down;     *g = max_val;   *b = min_val;   break;
+    case 2:  *r = min_val;  *g = max_val;   *b = up;        break;
+    case 3:  *r = min_val;  *g = down;      *b = max_val;   break;
+    case 4:  *r = up;       *g = min_val;   *b = max_val;   break;
+    default: *r = max_val;  *g = min_val;   *b = down;      break;
+    }
+}
+
+/* compta caràcters visibles (sense espais ni bytes de continuació UTF-8) */
+size_t visible_len(const char *s) {
+    size_t n = 0;
+    for (; *s != '\0'; s++) {
+        unsigned char c = (unsigned char)*s;
+        if (c != ' ' && (c & 0xC0) != 0x80) n++;
+    }
+    return n;
+}
+
+
+/*
+ * escriu `s` amb un degradat: el tó va de 0 (vermell) a 300 (magenta)
+ * repartit entre `total` caràcters visibles. `*idx` continua entre crides.
+ */
+void print_gradient(const char *s, size_t *idx, size_t total, int bold) {
+    for (; *s != '\0'; s++) {
+        unsigned char c = (unsigned char)*s;
+
+        if (c == ' ') {
+            putchar(c);
+            continue;
+        }
+        if ((c & 0xC0) != 0x80) { /* primer byte d'un caràcter */
+            int h = total > 1 ? (int)(*idx * 300 / (total - 1)) : 0;
+            int r, g, b;
+            hue_to_rgb(h, &r, &g, &b);
+            printf("%s\x1b[38;2;%d;%d;%dm", bold ? BOLD : "", r, g, b);
+            (*idx)++;
+        }
+        putchar(c);
+    }
+    printf(RESET);
+}
+
+/*
+ * escriu `s` char a char, amb un color diferent cada vegada.
+ * `*idx` guarda la posició dins l'arc perquè continuï entre crides.
+ */
+void print_rainbow(const char *s, size_t *idx, int bold) {
+    for (; *s != '\0'; s++) {
+        unsigned char c = (unsigned char)*s;
+
+        if (c == ' ') {
+            putchar(c);
+            continue;
+        }
+        /* no tallar un UTF-8 */
+        if ((c & 0xC0) != 0x80) {
+            printf("%s%s", bold ? BOLD : "", rainbow[(*idx)++ % ARRAY_LEN(rainbow)]);
+        }
+        putchar(c);
+    }
+    printf(RESET);
+}

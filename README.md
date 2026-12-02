@@ -30,3 +30,14 @@ make nivel3
 - implementar `cd` avançat (a partir del nivell 2).
 
 - afegir colors per missatges d'error.
+
+## Features
+
+Hem afegit una comanda interna `help`, que mostra un petit missatge amb versió,
+nom del shell, grup i any, i mostra una llista amb totes les comandes internes
+disponibles, com a `bash`.
+
+
+Els colors es poden desactivar amb la variable d'entorn `NO_COLOR` (motivat per la iniciativa [no-color.org](https://no-color.org/)).
+
+La `prompt` és RGB. Varia a cada pic.
