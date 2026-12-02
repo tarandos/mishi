@@ -33,18 +33,45 @@
 #define N_JOBS			  64
 #define TOKEN_DELIMITER   " \t\r\n"
 
-#define RED     "\x1b[31m"
-#define GREEN   "\x1b[32m"
-#define BLUE    "\x1b[34m"
-#define GRAY    "\x1B[38;2;176;174;174m"
-#define RESET   "\x1b[0m"
-#define BOLD    "\x1b[1m"
+/* colors */
+#define RESET     "\x1b[0m"
+#define BOLD      "\x1b[1m"
+#define DIM       "\x1b[2m"
+#define ITALIC    "\x1b[3m"
+#define UNDERLINE "\x1b[4m"
+
+#define BLACK     "\x1b[30m"
+#define RED       "\x1b[31m"
+#define GREEN     "\x1b[32m"
+#define YELLOW    "\x1b[33m"
+#define BLUE      "\x1b[34m"
+#define MAGENTA   "\x1b[35m"
+#define CYAN      "\x1b[36m"
+#define WHITE     "\x1b[37m"
+#define GRAY      "\x1B[38;2;176;174;174m"
+
+#define B_BLACK   "\x1b[90m"
+#define B_RED     "\x1b[91m"
+#define B_GREEN   "\x1b[92m"
+#define B_YELLOW  "\x1b[93m"
+#define B_BLUE    "\x1b[94m"
+#define B_MAGENTA "\x1b[95m"
+#define B_CYAN    "\x1b[96m"
+#define B_WHITE   "\x1b[97m"
+
+/* colors del arc de sant martí */
+const char *rainbow[] = { RED, B_YELLOW, GREEN, CYAN, BLUE, MAGENTA };
+
+int use_color = 1;
+int hue_offset = 15;
 
 /* =-------------------= macros =-------------------= */
 
 /* https://stackoverflow.com/a/1941336 */
 #ifdef DEBUG
-#define DEBUG_PRINT(...) fprintf(stderr, __VA_ARGS__)
+#define DEBUG_PRINT(...) do { \
+    fprintf(stderr, GRAY); fprintf(stderr, __VA_ARGS__); fprintf(stderr, RESET); \
+} while (0)
 #else
 #define DEBUG_PRINT(...) do {} while (0)
 #endif
@@ -97,7 +124,7 @@ enum estat_job {
 int execute(char **args);
 int execute_line(char *line);
 int launch_external(char **args, int is_bg);
-int print_prompt();
+int print_prompt(void);
 char *read_line(char *line);
 int parse_args(char *line, char **args);
 void strip_newline(char *line);
@@ -135,7 +162,6 @@ struct builtin builtins[] = {
     { "help"   , internal_help },
     { "jobs"   , internal_jobs },
     { "source" , internal_source },
-    { "." 	   , internal_source }, // alias, com a bash
 };
 
 struct info_job jobs_list[N_JOBS];
@@ -175,6 +201,9 @@ int main(int argc, const char **argv) {
     signal(SIGCHLD, reaper); // SIGCHLD --> senyal de que acaba un procés fill
     signal(SIGINT, ctrlc);   // SIGINT  --> senyal de que es tira ctrl + c
     signal(SIGTSTP, ctrlz);  // SIGTSTP --> senyal control-z
+
+    // x no liarla amb els colors
+    use_color = isatty(STDOUT_FILENO);
 
     // bucle principal
     while (1) {
@@ -323,12 +352,88 @@ int launch_external(char **args, int is_bg) {
     return MISHI_OK;
 }
 
-/* imprimeix el prompt a partir de les variables d'entorn USER i PWD */
-/* TODO (realment un nice-to-have): afegir suport per colors */
-int print_prompt() {
+/*
+ * converteix un to (0..359) a RGB amb saturació i valor màxims
+ */
+void hue_to_rgb(int h, int *r, int *g, int *b) {
+    hue_offset += 15;
+    int max_val = 220;  // 255 és uuna mica massa
+    int min_val = 60;   // 0 tb
+    h = (h + hue_offset) % 360;
+    int up   = max_val * (h % 60) / 60;
+    int down = max_val - up;
 
-    /* formatam la part de PWD que quedi guapo sense el $HOME */
-    const char *pwd = getenv("PWD");
+    switch (h / 60) {
+    case 0:  *r = max_val;  *g = up;        *b = min_val;   break;
+    case 1:  *r = down;     *g = max_val;   *b = min_val;   break;
+    case 2:  *r = min_val;  *g = max_val;   *b = up;        break;
+    case 3:  *r = min_val;  *g = down;      *b = max_val;   break;
+    case 4:  *r = up;       *g = min_val;   *b = max_val;   break;
+    default: *r = max_val;  *g = min_val;   *b = down;      break;
+    }
+}
+
+/* compta caràcters visibles (sense espais ni bytes de continuació UTF-8) */
+size_t visible_len(const char *s) {
+    size_t n = 0;
+    for (; *s != '\0'; s++) {
+        unsigned char c = (unsigned char)*s;
+        if (c != ' ' && (c & 0xC0) != 0x80) n++;
+    }
+    return n;
+}
+
+
+/*
+ * escriu `s` amb un degradat: el tó va de 0 (vermell) a 300 (magenta)
+ * repartit entre `total` caràcters visibles. `*idx` continua entre crides.
+ */
+void print_gradient(const char *s, size_t *idx, size_t total, int bold) {
+    for (; *s != '\0'; s++) {
+        unsigned char c = (unsigned char)*s;
+
+        if (c == ' ') {
+            putchar(c);
+            continue;
+        }
+        if ((c & 0xC0) != 0x80) { /* primer byte d'un caràcter */
+            int h = total > 1 ? (int)(*idx * 300 / (total - 1)) : 0;
+            int r, g, b;
+            hue_to_rgb(h, &r, &g, &b);
+            printf("%s\x1b[38;2;%d;%d;%dm", bold ? BOLD : "", r, g, b);
+            (*idx)++;
+        }
+        putchar(c);
+    }
+    printf(RESET);
+}
+
+/*
+ * escriu `s` caràcter a caràcter, amb un color diferent cada vegada.
+ * `*idx` guarda la posició dins l'arc perquè continuï entre crides.
+ */
+void print_rainbow(const char *s, size_t *idx, int bold) {
+    for (; *s != '\0'; s++) {
+        unsigned char c = (unsigned char)*s;
+
+        if (c == ' ') {
+            putchar(c);
+            continue;
+        }
+        /* no tallar un caràcter UTF-8: només coloram el primer byte */
+        if ((c & 0xC0) != 0x80) {
+            printf("%s%s", bold ? BOLD : "", rainbow[(*idx)++ % ARRAY_LEN(rainbow)]);
+        }
+        putchar(c);
+    }
+    printf(RESET);
+}
+
+/*
+ * imprimeix el prompt a partir de les variables d'entorn USER i PWD
+ */
+int print_prompt() {
+    const char *pwd  = getenv("PWD");
     const char *user = getenv("USER");
     const char *home = getenv("HOME");
 
@@ -337,10 +442,38 @@ int print_prompt() {
     if (user == NULL)
         user = "";
 
-    if (home != NULL && strncmp(pwd, home, strlen(home)) == 0) {
-        printf("[%s :: ~%s] $ ", user, pwd + strlen(home));
+    /* si PWD està dins de $HOME, el mostram com a ~/... */
+    const char *tilde = "";
+    const char *path  = pwd;
+    if (home != NULL && home[0] != '\0') {
+        size_t hlen = strlen(home);
+        if (strncmp(pwd, home, hlen) == 0 && (pwd[hlen] == '\0' || pwd[hlen] == '/')) {
+            tilde = "~";
+            path  = pwd + hlen;
+        }
+    }
+
+    // bàsic uns quants colors
+    //printf( "[" GREEN "%s" RESET GRAY " :: " RESET BLUE "%s%s" RESET "] " BOLD "$" RESET " ", user, tilde, path);
+    //return EXIT_SUCCESS;
+
+     char buf[COMMAND_LINE_SIZE];
+    snprintf(buf, sizeof buf, "[%s :: %s%s]", user, tilde, path);
+
+    if (use_color) {
+        size_t idx = 0;
+        // print_rainbow(buf, &idx, 1);
+        // printf(" ");
+        // print_rainbow("$", &idx, 1);
+        // printf(" ");
+        
+        size_t total = visible_len(buf) + 1; /* +1 pel '$' */
+        print_gradient(buf, &idx, total, 0);
+        printf(" ");
+        print_gradient("$", &idx, total, 1);
+        printf(" ");
     } else {
-        printf("[%s :: %s] $ ", user, pwd);
+        printf("%s $ ", buf);
     }
     return EXIT_SUCCESS;
 }
@@ -418,7 +551,9 @@ int internal_bg(char **args) {
     return MISHI_OK;
 }
 
-/* reb llista de strings amb els arguments de cd i canvia el directori */
+/*
+ * reb llista de strings amb els arguments de cd i canvia el directori
+ */
 int internal_cd(char **args) {
     const char *target;
 
@@ -471,14 +606,18 @@ int internal_cd(char **args) {
     return MISHI_OK;
 }
 
-/* atura execució */
+/*
+ * atura execució
+ */
 int internal_exit(char **args) {
     (void)args;
     printf("adéu!\n");
     exit(0);
 }
 
-/* defineix el valor d'una variable d'entorn */
+/*
+ * defineix el valor d'una variable d'entorn
+ */
 int internal_export(char **args) {
     if (args[1] == NULL) {
         fprintf(stderr, "%s: export: falten arguments\n", program_name);
@@ -521,6 +660,13 @@ int internal_fg(char **args) {
 int internal_help(char **args) {
     (void)args;
 
+    printf("mishi, versió 0.1. ");
+    printf("Minishell Sistemes Operatius (Desembre 2026)\n");
+    printf("Grup 101, subgrup 'cé menos menos'\n");
+    printf("Jaume Cladera, Arnau K. Deprez i Matías Volpe.\n");
+#ifdef DEBUG
+    printf("compilat amb DEBUG (mostra molts missatges)\n");
+#endif
     printf("Built-in commands: \n");
     printf("------------------ \n");
     for (size_t i = 0; i < ARRAY_LEN(builtins); i++) {
@@ -759,3 +905,9 @@ int jobs_list_remove(int pos) {
     n_jobs--;
     return MISHI_OK;
 }
+
+
+/* -------------------  ------------------- */
+/* https://en.wikipedia.org/wiki/ANSI_escape_code
+ * https://en.wikipedia.org/wiki/HSL_and_HSV
+ */
