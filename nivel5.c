@@ -22,8 +22,6 @@
 #include <unistd.h>
 
 /* =-------------------= configuracions =-------------------= */
-/* TODO: eliminar clang-format x entrega */
-/* clang-format off */
 
 #define MISHI_OK     0
 #define MISHI_ERR    -1
@@ -98,13 +96,19 @@ enum estat_job {
 /* =-------------------= prototips =-------------------= */
 int execute(char **args);
 int execute_line(char *line);
-int launch_external(char **args);
+int launch_external(char **args, int is_bg);
 int print_prompt();
 char *read_line(char *line);
 int parse_args(char *line, char **args);
 void strip_newline(char *line);
 
-/* Builtins */
+/* jobs list */
+int is_background(char ** args);
+int jobs_list_add(pid_t pid, char estado, char *cmd);
+int jobs_list_find(pid_t pid);
+int jobs_list_remove(int pos);
+
+/* builtins */
 int internal_bg(char **args);
 int internal_cd(char **args);
 int internal_exit(char **args);
@@ -114,7 +118,7 @@ int internal_help(char **args); // no feia falta ficar-la però era fàcil d afe
 int internal_jobs(char **args);
 int internal_source(char **args);
 
-/* signal handlers */
+/* signal handling */
 void ctrlc(int signum);
 void ctrlz(int signum);
 void reaper(int signum);
@@ -123,18 +127,19 @@ void reaper(int signum);
 
 /* array que guarda tots els builtins disponibles (nom i punter a la funció) */
 struct builtin builtins[] = {
-    { "cd"     , internal_cd},
-    { "exit"   , internal_exit},
+    { "bg"     , internal_bg },
+    { "cd"     , internal_cd },
+    { "exit"   , internal_exit },
     { "export" , internal_export },
     { "fg"     , internal_fg },
-    { "help"   , internal_help},
+    { "help"   , internal_help },
     { "jobs"   , internal_jobs },
     { "source" , internal_source },
-    { "." 	   , internal_source }, // alias com a bash
+    { "." 	   , internal_source }, // alias, com a bash
 };
 
 struct info_job jobs_list[N_JOBS];
-unsigned int n_jobs = 0;
+int n_jobs = 0;
 
 /* nom del programa, es popula amb `argv[0]` a l'inici del programa */
 char program_name[COMMAND_LINE_SIZE];
@@ -142,7 +147,10 @@ char program_name[COMMAND_LINE_SIZE];
 /* guarda una còpia de la línia original escrita per l'usuari */
 char orig_line[COMMAND_LINE_SIZE];
 
-// clang-format on
+/* arreglo xorra per evitar que s imprimeixi el prompt dos pics en fer C-z */
+/* a 1 si un handler ha escrit algo i fa falta tornar a mostrar el prompt */
+volatile sig_atomic_t need_prompt = 0;
+
 /* =-------------------= implementacions =-------------------= */
 
 /*
@@ -165,7 +173,8 @@ int main(int argc, const char **argv) {
 
     // definim que s'ha de fer quan es reb un senyal
     signal(SIGCHLD, reaper); // SIGCHLD --> senyal de que acaba un procés fill
-    signal(SIGINT, ctrlc);   // SIGCHLD --> senyal de que es tira ctrl + c
+    signal(SIGINT, ctrlc);   // SIGINT  --> senyal de que es tira ctrl + c
+    signal(SIGTSTP, ctrlz);  // SIGTSTP --> senyal control-z
 
     // bucle principal
     while (1) {
@@ -177,21 +186,9 @@ int main(int argc, const char **argv) {
                 internal_exit(NULL);
             }
 
-            /* TODO: crec q el fgets() ens mata el shell quan feim C-c */
-            if (errno == EINTR) {
-                /* ha interromput un senyal, no és un error */
-                clearerr(stdin); // treim s error
-                printf("\n");
-                continue;
-            }
-
             fprintf(stderr, "%s: %s\n", program_name, strerror(errno));
             return MISHI_ERR; // fallo del fgets()
         }
-
-        /* copiam line original per tenir-la més tard (execute_line
-         * destrueix line) */
-        strncpy(orig_line, line, COMMAND_LINE_SIZE);
 
         DEBUG_PRINT("[read_line() -> ptr: %s]\n", ptr != NULL ? ptr : "(null)");
         DEBUG_PRINT("[read_line() -> line: %s]\n", line);
@@ -207,16 +204,17 @@ int main(int argc, const char **argv) {
 }
 
 /*
- * comprova si es tracta d'un builtin (intenal_XXX)
+ * comprova si es tracta d'un builtin (internal_XXX)
  * i l'executa en cas que sí
  *
  * Retorna 0 (false) si no és un builtin
  */
 int check_internal(char **args) {
     for (size_t i = 0; i < ARRAY_LEN(builtins); i++) {
+
         if (strcmp(args[0], builtins[i].name) == 0) {
             DEBUG_PRINT("[%s()]\n", builtins[i].name);
-            if (builtins[i].func(args) != 1) {
+            if (builtins[i].func(args) != MISHI_OK) {
                 // ERROR en el builtin
                 DEBUG_PRINT("error en %s\n", builtins[i].name);
             }
@@ -231,32 +229,192 @@ int check_internal(char **args) {
  * S'hi passa una línia sencera acabada amb \0.
  * line es destrueix i es divideix en una llista de strings (args)
  * S'executa la llista de strings (args)
- * retorna el valor de retorn de la comanda executada.
+ * TODO: valor de retorn?
  */
 int execute_line(char *line) {
-
     char *args[ARGS_SIZE] = {0};
+
+    strncpy(orig_line, line, COMMAND_LINE_SIZE - 1);
+    orig_line[COMMAND_LINE_SIZE - 1] = '\0';
+
     int n_args = parse_args(line, args);
     if (n_args == 0) {
         return MISHI_OK;
     }
 
+
 #ifdef DEBUG /* mostrar args */
     fprintf(stderr, "[parse_args() -> ");
-    for (int i = 0; args[i] != NULL; i++) {
+    for (size_t i = 0; args[i] != NULL; i++) {
         fprintf(stderr, " '%s'", args[i]);
     }
     fprintf(stderr, "]\n");
 #endif // DEBUG
 
-    /* OJO: check_internal() tb executa, no només checkeja */
+    int is_bg = is_background(args);
+    if (args[0] == NULL) {
+        /* la línia era només un `&` */
+        return MISHI_OK;
+    }
+
+    /* Nota: check_internal() tb executa, no només checkeja */
     if (!check_internal(args)) {
 
         /* En cas de no ser una comanda interna, executa */
-        launch_external(args);
+        launch_external(args, is_bg);
     }
 
-    // TODO: què s hauria d retornar?
+    return MISHI_OK;
+}
+
+/*
+ * executa una comanda externa
+ */
+int launch_external(char **args, int is_bg) {
+
+    /* bloquejam SIGCHLD per que el reaper no actui abans de registrar el fill */
+    pid_t pid;
+
+    pid = fork(); /* a partir d'ara tenim 2 processos */
+
+    if (pid == 0) { /* procés fill */
+
+#ifdef DEBUG
+        pid_t ppid = getppid();
+        DEBUG_PRINT("\nPID pare:\t%d\n", ppid);
+#endif
+        /* el pare gestiona C-c i C-z: */
+        signal(SIGINT, SIG_IGN);
+        signal(SIGTSTP, SIG_IGN);
+
+        /* execvp() executa els arguments */
+        if (execvp(args[0], args) == -1) {
+            fprintf(stderr, "%s: %s\n", args[0], strerror(errno));
+            exit(EXIT_FAILURE); /* Si retorna, mata el fill */
+        }
+    } else if (pid < 0) {
+        /* -1 és un error de fork() */
+        fprintf(stderr, "%s: %s\n", program_name, strerror(errno));
+        return MISHI_ERR;
+
+    } else {
+        /* procés pare */
+
+        if (is_bg) {
+            jobs_list_add(pid, EXECUTANT, orig_line);
+        } else {
+            /* actualiza estats de jobs_list[0] */
+            jobs_list[0].pid = pid;
+            jobs_list[0].estat = EXECUTANT;
+            memset(jobs_list[0].cmd, '\0', sizeof(jobs_list[0].cmd));
+
+            /* Copiam cmd a dins la taula */
+            strncpy(jobs_list[0].cmd, orig_line, COMMAND_LINE_SIZE);
+
+            DEBUG_PRINT("PID fill: \t%d\n", pid);
+            DEBUG_PRINT("Comanda del fill en primer pla (jobs_list[0].cmd): %s\n", jobs_list[0].cmd);
+
+            while (jobs_list[0].pid > 0) {
+                pause();
+            }
+        }
+    }
+
+    return MISHI_OK;
+}
+
+/* imprimeix el prompt a partir de les variables d'entorn USER i PWD */
+/* TODO (realment un nice-to-have): afegir suport per colors */
+int print_prompt() {
+
+    /* formatam la part de PWD que quedi guapo sense el $HOME */
+    const char *pwd = getenv("PWD");
+    const char *user = getenv("USER");
+    const char *home = getenv("HOME");
+
+    if (pwd == NULL)
+        pwd = "";
+    if (user == NULL)
+        user = "";
+
+    if (home != NULL && strncmp(pwd, home, strlen(home)) == 0) {
+        printf("[%s :: ~%s] $ ", user, pwd + strlen(home));
+    } else {
+        printf("[%s :: %s] $ ", user, pwd);
+    }
+    return EXIT_SUCCESS;
+}
+
+/*
+ * imprimeix el prompt i llegeix una línia de stdin
+ *
+ * retorna un punter a la línia llegida o NULL si hi ha un error o un EOF.
+ */
+char *read_line(char *line) {
+
+    need_prompt = 0;
+    print_prompt();
+    fflush(stdout);
+
+    while (fgets(line, COMMAND_LINE_SIZE, stdin) == NULL) {
+        if (!feof(stdin) && errno == EINTR) {
+             /* interromput per un senyal: no és un error */
+            clearerr(stdin);
+            if (need_prompt) {
+                need_prompt = 0;
+                print_prompt();
+                fflush(stdout);
+            }
+            continue;   /* tornam a esperar input sense mostrar prompt */
+        }
+        /* si fgets() retorna NULL hi ha hagut un error o EOF */
+        return NULL;
+    }
+
+    strip_newline(line);
+    return line;
+}
+
+/*
+ * li passam la línia llegida acabada amb \0 `line`
+ * i la llista de strings `args` a ser emplenada
+ *
+ * `line` es destrueix
+ */
+int parse_args(char *line, char **args) {
+
+    char *token = strtok(line, TOKEN_DELIMITER);
+    int idx = 0;
+
+    while (token != NULL && idx < ARGS_SIZE - 1) {
+
+        if (token[0] == '#') {
+            /* Si *comença* amb '#' és un comentari */
+            break;
+        }
+
+        args[idx++] = token;
+
+        /* strtok() guarda estat, guarda el seg char després del split token, x
+         * això li passam NULL */
+        token = strtok(NULL, TOKEN_DELIMITER);
+    }
+
+    args[idx] = NULL;
+    return idx;
+}
+
+/*
+ * sobreescriu el \n del final de `line` amb un '\0'
+ */
+void strip_newline(char *line) { line[strcspn(line, "\n")] = '\0'; }
+
+/* ------------------------ builtins ------------------------ */
+
+/* reactiva un procés en el background */
+int internal_bg(char **args) {
+    // TODO
+    (void)args;
     return MISHI_OK;
 }
 
@@ -275,7 +433,7 @@ int internal_cd(char **args) {
         /* cas que ens passen `cd` amb massa arguments */
         fprintf(stderr, "%s: cd: too many arguments\n", program_name);
         return MISHI_ERR;
-    } else if (strncmp(args[1], "-", 1) == 0) {
+    } else if (strcmp(args[1], "-") == 0) {
         /* cas que ens passen `cd -` -> anar a $OLDPWD */
         target = getenv("OLDPWD");
         if (target == NULL) {
@@ -313,13 +471,6 @@ int internal_cd(char **args) {
     return MISHI_OK;
 }
 
-/* reactiva un procés en el background */
-int internal_bg(char **args) {
-    // TODO
-    (void)args;
-    return MISHI_OK;
-}
-
 /* atura execució */
 int internal_exit(char **args) {
     (void)args;
@@ -330,7 +481,7 @@ int internal_exit(char **args) {
 /* defineix el valor d'una variable d'entorn */
 int internal_export(char **args) {
     if (args[1] == NULL) {
-        fprintf(stderr, "%s: export: falten arguments", program_name);
+        fprintf(stderr, "%s: export: falten arguments\n", program_name);
         return MISHI_ERR;
     }
 
@@ -350,6 +501,7 @@ int internal_export(char **args) {
 
     if (setenv(key_ptr, value_ptr, 1) == -1) {
         fprintf(stderr, "%s: export: %s\n", program_name, strerror(errno));
+        return MISHI_ERR;
     }
 
     printf("$%s is now '%s'\n", key_ptr, getenv(key_ptr));
@@ -363,14 +515,9 @@ int internal_fg(char **args) {
     return MISHI_OK;
 }
 
-/* mostra els processos aturats o en background */
-int internal_jobs(char **args) {
-    // TODO
-    (void)args;
-    return MISHI_OK;
-}
-
-/* Imprimeix els builtins que tenim */
+/*
+ * Imprimeix els builtins que tenim
+ */
 int internal_help(char **args) {
     (void)args;
 
@@ -383,11 +530,24 @@ int internal_help(char **args) {
     return MISHI_OK;
 }
 
+/*
+ * mostra els processos aturats o en background
+ * format igual que el de bash
+ */
+int internal_jobs(char **args) {
+    (void)args;
+    for (int i = 1; i <= n_jobs; i++) {
+        fprintf(stdout, "[%d] %d\t%c\t%s\n", i, jobs_list[i].pid,
+               jobs_list[i].estat, jobs_list[i].cmd);
+    }
+    return MISHI_OK;
+}
+
 /* executa línies de fitxers */
 int internal_source(char **args) {
     /* comprovam la línia */
     if ((args[1] == NULL) || (args[2] != NULL)) {
-        fprintf(stderr, "ERROR SINTAXIS \n source: source [FILE]");
+        fprintf(stderr, "SYNTAX ERROR\n source: source [FILE]\n");
         return MISHI_ERR;
     }
 
@@ -416,35 +576,8 @@ int internal_source(char **args) {
     return MISHI_OK;
 }
 
-/*
- * es crida per SIGCHLD i elimina el PID del fill de la llista de jobs
- */
-void reaper(int signum) {
-    (void)signum; //  signum = SIGCHLD és l'únic cas possible
 
-    // ho tornam a posar perque a vegades quan acaba reaper es desasigna de SIGCHILD
-    signal(SIGCHLD, reaper);
-
-    DEBUG_PRINT("reaper() --> Recibida señal %d.\n", signum); // el senyal 17 és SIGCHILD
-
-    /* pid_t waitpid(pid_t pid, int *_Nullable wstatus, int options) waitpid
-     * retorna el PID del procés que ha acabat WNOHANG fa que el procés no es
-     * bloqueji */
-
-    pid_t ended;
-    while ((ended = waitpid(-1, NULL, WNOHANG)) > 0) { //
-
-        if (ended == jobs_list[0].pid) {
-            jobs_list[0].pid = 0;
-            jobs_list[0].estat = FINALITZAT; /* a s enunciat demana que sigui estat
-                                         finalitzat */
-            memset(jobs_list[0].cmd, '\0', sizeof(jobs_list[0].cmd));
-        }
-
-        DEBUG_PRINT("Fill finalitzat, estat: %d\n", ended);
-        DEBUG_PRINT("reaper() --> Enterrado proceso con PID %d. \n", ended);
-    }
-}
+/* ------------------- signal handling ------------------- */
 
 /*
  * handler per SIGINT (C-c):
@@ -454,11 +587,16 @@ void ctrlc(int signum) {
     (void)signum;          // signum = SIGINT és l'únic cas possible
     signal(SIGINT, ctrlc); // x si es desassigna
 
+    /* fer q hi hagi un salt de línia en fer un C-c */
+    write(STDOUT_FILENO, "\n", 1);
+    need_prompt = 1;
+
     if (jobs_list[0].pid > 0) {
         /* hi ha un procés en foreground */
 
         if (strcmp(jobs_list[0].cmd, program_name) != 0) {
-            /* i no és el mateix minishell: només comparam el argv[0] inicial, per tant ignoram arguments */
+            /* i no és el mateix minishell: només comparam el argv[0] inicial, per tant ignoram
+             * arguments */
 
             DEBUG_PRINT("\nctrlc() --> enviant SIGTERM a %d (%s)\n", jobs_list[0].pid,
                         jobs_list[0].cmd);
@@ -467,150 +605,157 @@ void ctrlc(int signum) {
                 fprintf(stderr, "%s: kill: %s\n", program_name, strerror(errno));
             }
         } else {
-            DEBUG_PRINT("\nSenyal SIGTERM (15) no enviada: el procés en foreground és el shell\n");
+            DEBUG_PRINT("\nSenyal SIGTERM (15) no enviada: el procés en foreground és el shell");
         }
     } else {
-        DEBUG_PRINT("\nSenyal SIGTERM (15) no enviada: no hi ha cap procés en foreground\n");
+        DEBUG_PRINT("\nSenyal SIGTERM (15) no enviada: no hi ha cap procés en foreground");
     }
 }
 
 /*
  * handler per SIGTSTP (C-z)
+ * enviar un senyal SIGSTOP al procés en foreground (si existeix i no és el propi minishel
+ * nestejat) causant la seva detenció.
  */
 void ctrlz(int signum) {
-    /*
-     *
-     */
+    (void)signum;
+    signal(SIGTSTP, ctrlz); /* reassignam el hanlder al senyal */ 
+
+    if (jobs_list[0].pid <= 0) {
+        /* si no hi ha procés en fg */
+        DEBUG_PRINT("\nSIGSTOP no enviada: no hay proceso en foreground\n");
+        return;
+    }
+            
+    if (strcmp(jobs_list[0].cmd, program_name) == 0) { 
+        /* si som noltros mateixos */
+        DEBUG_PRINT("\nSIGSTOP no enviada: el proceso en foreground es el shell\n");
+        return;
+    }
+
+    if (kill(jobs_list[0].pid, SIGSTOP) == -1) {
+        fprintf(stderr, "%s: kill: %s\n", program_name, strerror(errno));
+        return;
+    }
+
+    DEBUG_PRINT("\nctrlz() --> SIGSTOP enviada a %d (%s)\n", jobs_list[0].pid, jobs_list[0].cmd);
+
+    jobs_list[0].estat = DETINGUT;
+    jobs_list_add(jobs_list[0].pid, DETINGUT, jobs_list[0].cmd);
+
+    /* reset del fg: treu a launch_external() del pause() */
+    jobs_list[0].pid = 0;
+    jobs_list[0].estat = NINGUN;
+    memset(jobs_list[0].cmd, '\0', sizeof(jobs_list[0].cmd));
+}
+
+
+/*
+ * es crida per SIGCHLD i elimina el PID del fill de la llista de jobs
+ */
+void reaper(int signum) {
+    (void)signum; //  signum = SIGCHLD és l'únic cas possible
+
+    // ho tornam a posar perque a vegades quan acaba reaper es desasigna de SIGCHILD
+    signal(SIGCHLD, reaper);
+
+    DEBUG_PRINT("\nreaper() --> Rebut senyal %d\n", signum); // el senyal 17 és SIGCHILD
+
+    /* pid_t waitpid(pid_t pid, int *_Nullable wstatus, int options) waitpid
+     * retorna el PID del procés que ha acabat WNOHANG fa que el procés no es
+     * bloqueji */
+
+    pid_t ended;
+    int status;
+    while ((ended = waitpid(-1, &status, WNOHANG)) > 0) {
+        if (ended == jobs_list[0].pid) {
+            jobs_list[0].pid = 0;
+            jobs_list[0].estat = FINALITZAT; /* a s enunciat demana que sigui estat
+                                         finalitzat */
+            memset(jobs_list[0].cmd, '\0', sizeof(jobs_list[0].cmd));
+        } else {
+            int pos = jobs_list_find(ended);
+            if (pos > 0) {
+                int st = WIFEXITED(status)   ? WEXITSTATUS(status)
+                       : WIFSIGNALED(status) ? WTERMSIG(status) : 0;
+                /* aquí sí mostrar dades per stdout */
+                fprintf(stdout, "Finalitzat PID %d (%s) a jobs_list[%d] amb status %d\n", ended, jobs_list[pos].cmd, pos, st);
+                write(STDOUT_FILENO, "\n", 1);
+                jobs_list_remove(pos);
+            }
+        }
+        DEBUG_PRINT("reaper() --> Enterrat procés amb PID %d. \n", ended);
+    }
 }
 
 /*
- * executa una comanda externa:
- * fa un fork, el nou fill executa la comanda amb execvp
- * si la comanda externa falla,
- * mostra missatge d'error per erno i fa un exit(-1)
- *
- * TODO: actualitzar això en canviar-ho
- * actualitza les dades de jobs_list amb els del procés fill del foreground
- * fins que passem de nivell i poguem tenir més d'un fill
- *
+ * Comprova si és background a partir de la llista d'args i si hi ha un `&`.
+ * retorna 1 si és background i treu el darrer element de la llista d'args, que
+ * és el ampersand.
  */
-int launch_external(char **args) {
-    pid_t pid;
-
-    pid = fork(); /* a partir d'ara tenim 2 processos */
-
-    if (pid == 0) { /* procés fill */
-
-        /* Indicar amb signal() que s'ignora SIGINT, el pare serà qui manejarà
-         * C-c quan faci falta */
-        signal(SIGINT, SIG_IGN);
-
-#ifdef DEBUG
-        pid_t ppid = getppid();
-        DEBUG_PRINT("PID pare:\t%d\n", ppid);
-#endif
-
-        /* execvp() executa els arguments */
-        if (execvp(args[0], args) == -1) {
-            fprintf(stderr, "%s: %s\n", args[0], strerror(errno));
-            exit(EXIT_FAILURE); /* Si retorna, mata el fill */
-        }
-    } else if (pid < 0) {
-        /* -1 és un error de fork() */
-        fprintf(stderr, "%s: %s\n", program_name, strerror(errno));
-        // TODO: vol que faci exit() de tot si hi ha error?
-        return MISHI_ERR;
-    } else {
-        /* procés pare */ 
-
-        /* actualiza estats de jobs_list[0] */
-        jobs_list[0].pid = pid;
-        jobs_list[0].estat = EXECUTANT;
-        memset(jobs_list[0].cmd, '\0', sizeof(jobs_list[0].cmd));
-
-        /* Copiam cmd a dins la taula */
-        strncpy(jobs_list[0].cmd, orig_line, COMMAND_LINE_SIZE);
-
-        DEBUG_PRINT("PID fill: \t%d\n", pid);
-        DEBUG_PRINT("Comanda del fill en primer pla (jobs_list[0].cmd): %s\n", jobs_list[0].cmd);
-
-        while (jobs_list[0].pid > 0) {
-            pause();
-        }
+int is_background(char **args) {
+    int i = 0;
+    while (args[i] != NULL) i++;
+    if (i > 0 && strcmp(args[i - 1], "&") == 0) {
+        args[i - 1] = NULL;   /* execvp() no ha de rebre el '&' */
+        return 1;
     }
+    return 0;
+}
+
+/*
+ * afegeix un job a la taula i actualitza
+ * retorna MISHI_ERR si hi ha massa jobs
+ * retorna MISHI_OK altrament
+ */
+int jobs_list_add(pid_t pid, char estado, char *cmd) {
+
+    if (n_jobs >= N_JOBS - 1) {
+        /* índexs vàlids: 1..N_JOBS-1 */
+        fprintf(stderr, "%s: too many jobs\n", program_name);
+        return MISHI_ERR;
+    }
+
+    n_jobs++;
+    jobs_list[n_jobs].pid = pid;
+    jobs_list[n_jobs].estat = estado;
+    strncpy(jobs_list[n_jobs].cmd, cmd, COMMAND_LINE_SIZE - 1);
+    jobs_list[n_jobs].cmd[COMMAND_LINE_SIZE - 1] = '\0';
+
+    fprintf(stdout, "\n[%d] %d\t%c\t%s\n", n_jobs, pid, estado, jobs_list[n_jobs].cmd);
+    fflush(stdout);
 
     return MISHI_OK;
 }
 
-/* imprimeix el prompt a partir de les variables d'entorn USER i PWD */
-/* TODO (realment un nice-to-have): afegir suport per colors */
-int print_prompt() {
-
-    /* formatam la part de PWD que quedi guapo sense el $HOME */
-    const char *pwd = getenv("PWD");
-    const char *user = getenv("USER");
-    const char *home = getenv("HOME");
-
-    if (pwd == NULL)
-        pwd = "";
-    if (user == NULL)
-        user = "";
-
-    if (home != NULL && strncmp(pwd, home, strlen(home)) == 0) {
-        printf("[%s :: ~%s] $ ", user, pwd + strlen(home));
-    } else {
-        printf("[%s :: %s] $ ", user, pwd);
+/*
+ * cerca el pid a la llista i retorna el seu índex.
+ * Si no es troba, retorna -1
+ */
+int jobs_list_find(pid_t pid) {
+    for (int i = 1; i <= n_jobs; i++) {
+        if (jobs_list[i].pid == pid) return i;
     }
-    return EXIT_SUCCESS;
+    return -1;
 }
 
 /*
- * imprimeix el prompt i llegeix una línia de stdin
- *
- * retorna un punter a la línia llegida o NULL si hi ha un error o un EOF.
+ * elimina un procés de la taula donat el seu índex.
+ * mou el registre del darrer procés a la posició del que s'elimina
+ * si l'índex no és valid, retorna MISHI_ERR,
+ * retorna MISHI_OK altrament
  */
-char *read_line(char *line) {
+int jobs_list_remove(int pos) {
+    if (pos < 1 || pos > n_jobs) return MISHI_ERR;
 
-    print_prompt();
-    fflush(stdout);
-
-    if (fgets(line, COMMAND_LINE_SIZE, stdin) == NULL) {
-        /* si fgets() retorna NULL hi ha hagut un error o EOF */
-        return NULL;
+    if (pos != n_jobs) {
+        /* el darrer ocupa el forat */
+        jobs_list[pos] = jobs_list[n_jobs];   
     }
 
-    strip_newline(line);
-    return line;
+    memset(&jobs_list[n_jobs], 0, sizeof(jobs_list[n_jobs]));
+    jobs_list[n_jobs].estat = NINGUN;
+
+    n_jobs--;
+    return MISHI_OK;
 }
-
-/*
- * li passam la línia llegida acabada amb \0 `line`
- * i la llista de strings `args` a ser emplenada
- *
- * line es destrueix
- */
-int parse_args(char *line, char **args) {
-
-    char *token = strtok(line, TOKEN_DELIMITER);
-    int idx = 0;
-
-    while (token != NULL && idx < ARGS_SIZE - 1) {
-
-        if (token[0] == '#') {
-            /* Si *comença* amb '#' és un comentari */
-            break;
-        }
-
-        args[idx++] = token;
-
-        /* strtok() guarda estat, guarda el seg char després del split token, x
-         * això li passam NULL */
-        token = strtok(NULL, TOKEN_DELIMITER);
-    }
-
-    args[idx] = NULL;
-    return idx;
-}
-
-/* sobreescriu el \n del final de `line` amb un '\0'*/
-void strip_newline(char *line) { line[strcspn(line, "\n")] = '\0'; }

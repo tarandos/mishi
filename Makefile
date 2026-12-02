@@ -1,7 +1,7 @@
 # Adaptat del Makefile de n'Adelaida
 
 # Comenta per eliminar missatges de debug de tots els nivells
-DEBUG = -DDEBUG 
+#DEBUG = -DDEBUG 
 
 CC=gcc
 CFLAGS=-c -g -Wall -Wextra -Wpedantic -std=c17 $(DEBUG)
