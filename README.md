@@ -4,7 +4,7 @@
 
 ## Progrés
 
-Nivell 5 finalitzat.
+Acabant nivell 6.
 
 ## Instalar i compilar
 
@@ -37,6 +37,8 @@ disponibles, com a `bash`.
 
 Els colors es poden desactivar amb la variable d'entorn `NO_COLOR` (motivat per la iniciativa [no-color.org](https://no-color.org/)).
 
-La `prompt` és RGB. Varia a cada pic.
+La `prompt` és RGB amb un arc de sant martí. Varia a cada pic.
 
 `internal_cd` des-tokenitza i té suport per caràcters d'escapada: cometes, comes volades i contrabarra (`"`, `'`, `\`).
+
+`internal_pwd`.
