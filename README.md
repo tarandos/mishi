@@ -22,6 +22,8 @@ Per compilar només un nivell concret, cal especificar el target:
 make nivel3
 ```
 
+Per conveniència, hi ha un target que ens prepara l'entrega (agrupa i comprimeix)
+
 ## Canvis i afegits
 
 - Hem afegit una comanda interna `help`, que mostra un petit missatge amb
@@ -41,5 +43,3 @@ make nivel3
 - `is_output_redirection` retorna `1` si ho és (es troba un `>`), `0` si no ho
   és i `-1` en cas que hi hagi hagut un error. Permet diferenciar entre error i
   que realment no hi ha redirecció.
-
-
