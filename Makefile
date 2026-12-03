@@ -12,9 +12,6 @@ NOM_CARPETA=cladera_deprez_volpe
 
 all: $(OBJS) $(PROGRAMS) #misleep contador
 
-#$(PROGRAMS): $(LIBRARIES) $(INCLUDES)
-#	$(CC) $(LDFLAGS) $(LIBRARIES) $@.o -o $@
-
 nivel1: nivel1.o
 	$(CC) $@.o -o $@ $(LIBRARIES)
 
@@ -39,10 +36,12 @@ my_shell: my_shell.o
 %.o: %.c $(INCLUDES)
 	$(CC) $(CFLAGS) -o $@ -c $<
 
-# TODO: per facilitar entrega
 entrega: 
 	mkdir -p $(NOM_CARPETA)
 	cp nivel*.c $(NOM_CARPETA)/
+	cp my_shell.c $(NOM_CARPETA)/
+	cp README.md $(NOM_CARPETA)/
+	cp Makefile $(NOM_CARPETA)/
 	tar -czvf $(NOM_CARPETA).tar.gz $(NOM_CARPETA)
 
 .PHONY: clean
