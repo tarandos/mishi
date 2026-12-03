@@ -70,6 +70,7 @@ int hue_offset = 15;
 /* =-------------------= macros =-------------------= */
 
 /* https://stackoverflow.com/a/1941336 */
+#define DEBUG
 #ifdef DEBUG
 #define DEBUG_PRINT(...) do { \
     fprintf(stderr,GRAY); \
