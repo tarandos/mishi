@@ -40,5 +40,3 @@ Els colors es poden desactivar amb la variable d'entorn `NO_COLOR` (motivat per 
 La `prompt` és RGB amb un arc de sant martí. Varia a cada pic.
 
 `internal_cd` des-tokenitza i té suport per caràcters d'escapada: cometes, comes volades i contrabarra (`"`, `'`, `\`).
-
-`internal_pwd`.

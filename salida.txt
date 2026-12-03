@@ -1,0 +1,1 @@
+/home/ak/8_Uni/1r_UIB/sistemes_operatius/minishell

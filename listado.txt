@@ -1,0 +1,30 @@
+total 580
+-rwxr-xr-x 1 ak ak 16216 Nov 24 10:19 contador
+-rw-r--r-- 1 ak ak   352 Nov 24 10:18 contador.c
+-rw------- 1 ak ak     0 Dec  3 10:00 listado.txt
+-rw-r--r-- 1 ak ak  1153 Dec  3 09:57 Makefile
+-rwxr-xr-x 1 ak ak 16160 Nov 24 10:21 misleep
+-rw-r--r-- 1 ak ak   413 Nov 24 10:12 misleep.c
+-rwxr-xr-x 1 ak ak 24032 Dec  3 09:57 nivel1
+-rw-r--r-- 1 ak ak 10044 Nov 25 00:10 nivel1.c
+-rw-r--r-- 1 ak ak 18944 Dec  3 09:57 nivel1.o
+-rwxr-xr-x 1 ak ak 24200 Dec  3 09:57 nivel2
+-rw-r--r-- 1 ak ak 11210 Nov 12 11:29 nivel2.c
+-rw-r--r-- 1 ak ak 20504 Dec  3 09:57 nivel2.o
+-rwxr-xr-x 1 ak ak 29784 Dec  3 09:57 nivel3
+-rw-r--r-- 1 ak ak 15064 Nov 16 13:34 nivel3.c
+-rw-r--r-- 1 ak ak 24864 Dec  3 09:57 nivel3.o
+-rwxr-xr-x 1 ak ak 30536 Dec  3 09:57 nivel4
+-rw-r--r-- 1 ak ak 18756 Nov 25 00:03 nivel4.c
+-rw-r--r-- 1 ak ak 26720 Dec  3 09:57 nivel4.o
+-rwxr-xr-x 1 ak ak 42640 Dec  3 09:57 nivel5
+-rw-r--r-- 1 ak ak 29836 Dec  3 01:01 nivel5.c
+-rw-r--r-- 1 ak ak 37176 Dec  3 09:57 nivel5.o
+-rwxr-xr-x 1 ak ak 43640 Dec  3 09:59 nivel6
+-rw-r--r-- 1 ak ak 33509 Dec  3 09:59 nivel6.c
+-rw-r--r-- 1 ak ak 42008 Dec  3 09:59 nivel6.o
+-rw-r--r-- 1 ak ak  4726 Nov 26 12:03 notes.md
+-rw-r--r-- 1 ak ak  1080 Dec  3 09:59 README.md
+drwxr-xr-x 3 ak ak  4096 Dec  2 22:49 recursos
+-rw------- 1 ak ak    51 Dec  3 10:00 salida.txt
+drwxr-xr-x 2 ak ak  4096 Dec  3 00:59 Test a new dir

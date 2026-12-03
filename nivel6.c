@@ -9,14 +9,6 @@
  * 		- Matías Volpe
  */
 
-/*
- * QUEDA PENDENT
- * TODO: is_output_redirection()
- * TODO: dins launch_external(), comprovar si ha quedat un `>` sense processar xq
- * segons s enunciat dona lo mateix un 0 quan no hi ha `>` com quan n'hi ha
- * però algo ha fallat.
- */
-
 #ifndef _POSIX_C_SOURCE
 #define _POSIX_C_SOURCE 200112L
 #endif
@@ -28,6 +20,8 @@
 #include <string.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#include <fcntl.h> /* open() */
+#include <sys/stat.h> /* annex 3 nivell6: S_IRUSR | S_IWUSR */
 
 /* =-------------------= configuracions =-------------------= */
 
@@ -153,7 +147,6 @@ int internal_export(char **args);
 int internal_fg(char **args);
 int internal_help(char **args); // no feia falta ficar-la però era fàcil d afegir
 int internal_jobs(char **args);
-int internal_pwd(char **args);
 int internal_source(char **args);
 
 /* signal handling */
@@ -173,7 +166,7 @@ void print_rainbow(const char *s, size_t *idx, int bold);
 struct builtin builtins[] = {
     {"bg", internal_bg},         {"cd", internal_cd},   {"exit", internal_exit},
     {"export", internal_export}, {"fg", internal_fg},   {"help", internal_help},
-    {"jobs", internal_jobs},     {"pwd", internal_pwd}, {"source", internal_source},
+    {"jobs", internal_jobs},     {"source", internal_source},
 };
 
 struct info_job jobs_list[N_JOBS];
@@ -272,7 +265,6 @@ int check_internal(char **args) {
  * S'hi passa una línia sencera acabada amb \0.
  * line es destrueix i es divideix en una llista de strings (args)
  * S'executa la llista de strings (args)
- * TODO: valor de retorn?
  */
 int execute_line(char *line) {
     char *args[ARGS_SIZE] = {0};
@@ -286,11 +278,13 @@ int execute_line(char *line) {
     }
 
 #ifdef DEBUG /* mostrar args */
+    fprintf(stderr, GRAY); \
     fprintf(stderr, "[parse_args() -> ");
     for (size_t i = 0; args[i] != NULL; i++) {
         fprintf(stderr, " '%s'", args[i]);
     }
     fprintf(stderr, "]\n");
+    fprintf(stderr, RESET);
 #endif // DEBUG
 
     int is_bg = is_background(args);
@@ -307,6 +301,50 @@ int execute_line(char *line) {
     }
 
     return MISHI_OK;
+}
+
+/*
+ * Booleà que troba a partir dels arguments si al final hi tenim un `>`.
+ * retorna 1 (cert) si es tracta d'un redireccionament i substituirà l'argument
+ * `>` per NULL.
+ * retorna 0 (fals) altrament.
+ * - si hi ha `>` i hi ha un error
+ * - si no hi ha `>`
+ */
+int is_output_redirection(char **args) {
+    for(size_t i = 0; args[i] != NULL; i++) {
+        /* només un nom de fitxer i res més */
+        
+        /* trobam el `>` */
+        if (strcmp(args[i], ">") == 0) {
+
+            /* hem d tenir un filename i res més */
+            /* pentura args[i+2] no segfaultea xq només s'hi accedeix quan
+             * args[i+1] NO sigui NULL */
+            if (args[i + 1] == NULL || args[i + 2] != NULL) {
+                fprintf(stderr, "%s: syntax: command > file\n", program_name);
+                return 0;
+            }
+
+            
+            int fd = open(args[i + 1], O_WRONLY | O_CREAT | O_TRUNC, S_IRUSR | S_IWUSR);
+            if (fd == -1) {
+                fprintf(stderr, "%s: %s: %s\n", program_name, args[i + 1], strerror(errno));
+                return 0;
+            }
+            if (dup2(fd, STDOUT_FILENO) == -1) {
+                fprintf(stderr, "%s: dup2: %s\n", program_name, strerror(errno));
+                close(fd);
+                return 0;
+            }
+            close(fd);
+            
+            args[i] = NULL;   /* execvp() no ha d rebre '>' ni el fitxer */
+            return 1;
+        }
+    }
+
+    return 0;
 }
 
 /*
@@ -328,6 +366,9 @@ int launch_external(char **args, int is_bg) {
         /* el pare gestiona C-c i C-z: */
         signal(SIGINT, SIG_IGN);
         signal(SIGTSTP, SIG_IGN);
+
+        /* NOTA: retorna 0 per error i per "no hi ha redirecció" */
+        is_output_redirection(args);
 
         /* execvp() executa els arguments */
         if (execvp(args[0], args) == -1) {
@@ -487,10 +528,13 @@ void strip_newline(char *line) { line[strcspn(line, "\n")] = '\0'; }
 /* ------------------------ builtins ------------------------ */
 
 /* 
- * 
+ * si la comanda està detinguda (PID `D` comanda) passarà a `EXECUTANT`
+ * i en background (`&`).
+ * si la comanda està `EXECUTANT` en segon pla, error xq ja està executant-se
  */
 int internal_bg(char **args) {
     if (args[1] == NULL || args[2] != NULL) {
+        /* args ha de ser només el n_job (índex a dins jobs_list[]) */
         fprintf(stderr, "bg: syntax: bg <n job>\n");
         return MISHI_ERR;
     }
@@ -510,10 +554,11 @@ int internal_bg(char **args) {
     jobs_list[pos].estat = EXECUTANT;
     size_t len = strlen(jobs_list[pos].cmd);
     if (len + 2 < COMMAND_LINE_SIZE) {
-        // si no hi cap no el posam
+        /* si no hi cap no el posam */
         strcat(jobs_list[pos].cmd, " &");
     }
 
+    /* enviar senyal SIGCONT al PID de jobs_list[pos] */
     if (kill(jobs_list[pos].pid, SIGCONT) == -1) {
         fprintf(stderr, "%s: kill: %s\n", program_name, strerror(errno));
         return MISHI_ERR;
@@ -698,7 +743,9 @@ int internal_export(char **args) {
     return MISHI_OK;
 }
 
-/* reanuda un procés en el bg */
+/* 
+ * passa el procés a fg i passa de detingut a executant-se
+ */
 int internal_fg(char **args) {
     if (args[1] == NULL || args[2] != NULL) {
         /* només exactamente un argument */
@@ -779,20 +826,6 @@ int internal_jobs(char **args) {
     return MISHI_OK;
 }
 
-/*
- * printeja el pwd a partir de la variable d'entorn
- */
-int internal_pwd(char **args) {
-    (void)args;
-    const char *pwd = getenv("PWD");
-
-    if (pwd == NULL)
-        pwd = "";
-
-    fprintf(stdout, "%s\n", pwd);
-    return MISHI_OK;
-}
-
 /* executa línies de fitxers */
 int internal_source(char **args) {
     /* comprovam la línia */
@@ -869,6 +902,10 @@ void ctrlc(int signum) {
 void ctrlz(int signum) {
     (void)signum;
     signal(SIGTSTP, ctrlz); /* reassignam el hanlder al senyal */
+
+    /* fer q hi hagi un salt de línia en fer un C-z */
+    write(STDOUT_FILENO, "\n", 1);
+    need_prompt = 1;
 
     if (jobs_list[0].pid <= 0) {
         /* si no hi ha procés en fg */
