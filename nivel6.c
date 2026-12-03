@@ -222,7 +222,7 @@ int main(int argc, const char **argv) {
                 internal_exit(NULL);
             }
 
-            fprintf(stderr, "%s: %s\n", program_name, strerror(errno));
+            fprintf(stderr, "%s: " RED "%s\n" RESET, program_name, strerror(errno));
             return MISHI_ERR; // fallo del fgets()
         }
 
@@ -328,11 +328,11 @@ int is_output_redirection(char **args) {
             
             int fd = open(args[i + 1], O_WRONLY | O_CREAT | O_TRUNC, S_IRUSR | S_IWUSR);
             if (fd == -1) {
-                fprintf(stderr, "%s: %s: %s\n", program_name, args[i + 1], strerror(errno));
+                fprintf(stderr, "%s: %s: " RED "%s\n" RESET, program_name, args[i + 1], strerror(errno));
                 return 0;
             }
             if (dup2(fd, STDOUT_FILENO) == -1) {
-                fprintf(stderr, "%s: dup2: %s\n", program_name, strerror(errno));
+                fprintf(stderr, "%s: dup2: " RED "%s\n" RESET, program_name, strerror(errno));
                 close(fd);
                 return 0;
             }
@@ -373,13 +373,13 @@ int launch_external(char **args, int is_bg) {
                 /* enlloc d 'no such file ...', que digui 'command not found' */
                 fprintf(stderr, "%s: command not found\n", args[0]);
             } else {
-                fprintf(stderr, "%s: %s\n", args[0], strerror(errno));
+                fprintf(stderr, "%s: " RED "%s\n" RESET, args[0], strerror(errno));
             }
             exit(EXIT_FAILURE); /* Si retorna, mata el fill */
         }
     } else if (pid < 0) {
         /* -1 és un error de fork() */
-        fprintf(stderr, "%s: %s\n", program_name, strerror(errno));
+        fprintf(stderr, "%s: " RED "%s\n" RESET, program_name, strerror(errno));
         return MISHI_ERR;
 
     } else {
@@ -557,7 +557,7 @@ int internal_bg(char **args) {
 
     /* enviar senyal SIGCONT al PID de jobs_list[pos] */
     if (kill(jobs_list[pos].pid, SIGCONT) == -1) {
-        fprintf(stderr, "%s: kill: %s\n", program_name, strerror(errno));
+        fprintf(stderr, "%s: kill: " RED "%s\n" RESET, program_name, strerror(errno));
         return MISHI_ERR;
     }
     fprintf(stderr, "[internal_bg()-> senyal %d (SIGCONT) enviada a %d (%s)]\n",
@@ -674,25 +674,25 @@ int internal_cd(char **args) {
     }
 
     if (chdir(target) != 0) {
-        fprintf(stderr, "%s: cd: %s: %s\n", program_name, target, strerror(errno));
+        fprintf(stderr, "%s: cd: %s: " RED "%s\n" RESET, program_name, target, strerror(errno));
         return MISHI_ERR;
     }
 
     /* Actualitzar PWD i OLDPWD. */
     char buf[MAX_PATH_LEN * 2]; // 128 m ha parescut poc
     if (getcwd(buf, sizeof buf) == NULL) {
-        fprintf(stderr, "%s: cd: getcwd: %s\n", program_name, strerror(errno));
+        fprintf(stderr, "%s: cd: getcwd: " RED "%s\n" RESET, program_name, strerror(errno));
         return MISHI_ERR;
     }
 
     const char *old_pwd = getenv("PWD");
     if (old_pwd != NULL && setenv("OLDPWD", old_pwd, 1) != 0) {
-        fprintf(stderr, "%s: cd: setenv: %s\n", program_name, strerror(errno));
+        fprintf(stderr, "%s: cd: setenv: " RED "%s\n" RESET, program_name, strerror(errno));
         return MISHI_ERR;
     }
 
     if (setenv("PWD", buf, 1) != 0) {
-        fprintf(stderr, "%s: cd: setenv: %s\n", program_name, strerror(errno));
+        fprintf(stderr, "%s: cd: setenv: " RED "%s\n" RED, program_name, strerror(errno));
         return MISHI_ERR;
     }
 
@@ -732,7 +732,7 @@ int internal_export(char **args) {
     DEBUG_PRINT("value_ptr: %s\n", value_ptr);
 
     if (setenv(key_ptr, value_ptr, 1) == -1) {
-        fprintf(stderr, "%s: export: %s\n", program_name, strerror(errno));
+        fprintf(stderr, "%s: export: " RED "%s\n" RESET, program_name, strerror(errno));
         return MISHI_ERR;
     }
 
@@ -763,7 +763,7 @@ int internal_fg(char **args) {
      * `fg` es quedarà al pause() per sempre. */
     if (jobs_list[pos].estat == DETINGUT) {
         if (kill(jobs_list[pos].pid, SIGCONT) == -1) {
-            fprintf(stderr, "%s: kill: %s\n", program_name, strerror(errno));
+            fprintf(stderr, "%s: kill: " RED "%s\n" RESET, program_name, strerror(errno));
             return MISHI_ERR;
         }
         fprintf(stderr, "[internal_fg()-> Senyal %d (SIGCONT) enviada a %d (%s)]\n",
@@ -837,7 +837,7 @@ int internal_source(char **args) {
     /* si hem arribat aquí vol dir que tenim source amb més d'un argument */
     FILE *file = fopen(args[1], "r");
     if (file == NULL) {
-        fprintf(stderr, "%s: source: %s: %s\n", program_name, args[1], strerror(errno));
+        fprintf(stderr, "%s: source: %s: " RED "%s\n" RESET, program_name, args[1], strerror(errno));
         return MISHI_ERR;
     }
     char line[COMMAND_LINE_SIZE];
@@ -884,7 +884,7 @@ void ctrlc(int signum) {
                         jobs_list[0].cmd);
 
             if (kill(jobs_list[0].pid, SIGTERM) == -1) {
-                fprintf(stderr, "%s: kill: %s\n", program_name, strerror(errno));
+                fprintf(stderr, "%s: kill: " RED "%s\n" RESET, program_name, strerror(errno));
             }
         } else {
             DEBUG_PRINT("\nSenyal SIGTERM (15) no enviada: el procés en foreground és el shell");
@@ -920,7 +920,7 @@ void ctrlz(int signum) {
     }
 
     if (kill(jobs_list[0].pid, SIGSTOP) == -1) {
-        fprintf(stderr, "%s: kill: %s\n", program_name, strerror(errno));
+        fprintf(stderr, "%s: kill: " RED "%s\n" RESET, program_name, strerror(errno));
         return;
     }
 
