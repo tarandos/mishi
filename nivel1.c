@@ -85,7 +85,6 @@ int internal_source(char **args);
 
 /* =-------------------= globals =-------------------= */
 struct builtin builtins[] = {
-    // clang-format off
     { "cd"     , internal_cd},
     { "exit"   , internal_exit},
     { "export" , internal_export },
@@ -93,8 +92,6 @@ struct builtin builtins[] = {
     { "help"   , internal_help},
     { "jobs"   , internal_jobs },
     { "source" , internal_source },
-    { "." 	   , internal_source }, // alias com a bash
-    // clang-format on
 };
 
 int main(void) {

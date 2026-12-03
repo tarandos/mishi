@@ -1060,7 +1060,7 @@ int jobs_list_remove(int pos) {
  * converteix un to (0..359) a RGB amb saturació i valor màxims
  */
 void hue_to_rgb(int h, int *r, int *g, int *b) {
-    hue_offset += 15;
+    hue_offset += 1;
     int max_val = 220; // 255 és uuna mica massa
     int min_val = 60;  // 0 tb
     h = (h + hue_offset) % 360;

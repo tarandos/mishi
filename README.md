@@ -2,17 +2,11 @@
 
 > Estudiants: Jaume Cladera, Arnau K. Deprez, Matías Volpe
 
-## Progrés
-
-Acabant nivell 6.
-
 ## Instalar i compilar
 
 El [Makefile](Makefile) compila tots els nivells per defecte:
 
 ```
-git clone https://github.com/arnauKL/mishi
-cd mishi
 make
 ```
 
@@ -22,7 +16,7 @@ Per compilar només un nivell concret, cal especificar el target:
 make nivel3
 ```
 
-Per conveniència, hi ha un target que ens prepara l'entrega (agrupa i comprimeix)
+Per conveniència, hi ha un target que ens prepara l'entrega (agrupa i comprimeix).
 
 ## Canvis i afegits
 

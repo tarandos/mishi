@@ -22,9 +22,6 @@
 #include <unistd.h>
 
 /* =-------------------= configuracions =-------------------= */
-/* TODO: eliminar clang-format x entrega */
-/* clang-format off */
-
 #define MISHI_OK     0
 #define MISHI_ERR    -1
 #define MISHI_EOF    2
@@ -141,7 +138,6 @@ unsigned int n_jobs = 0;
 /* nom del programa, es popula amb `argv[0]` a l'inici del programa */
 char program_name[COMMAND_LINE_SIZE];
 
-// clang-format on
 /* =-------------------= implementacions =-------------------= */
 
 /*
@@ -251,7 +247,6 @@ int execute_line(char *line) {
         launch_external(args);
     }
 
-    // TODO: què s hauria d retornar?
     return MISHI_OK;
 }
 
@@ -467,7 +462,6 @@ void ctrlc(int signum) {
             DEBUG_PRINT("\nSenyal SIGTERM (15) no enviada: el procés en foreground és el shell\n");
         }
     } else {
-        // TODO: ns si és necessari un error
         DEBUG_PRINT("\nSenyal SIGTERM (15) no enviada: no hi ha cap procés en foreground\n");
     }
 }
@@ -489,7 +483,6 @@ int launch_external(char **args) {
 
     if (pid == 0) { /* procés fill */
 
-        // TODO:
         // Indicar con signal() que se ignorará la señal SIGINT (cuando se
         // pulse C-c, el padre ejecutará el manejador ctrlc y enviará una señal
         // de acción equivalente al hijo para abortarlo, SIGTERM, mediante la
@@ -510,7 +503,6 @@ int launch_external(char **args) {
     } else if (pid < 0) {
         /* -1 és un error de fork() */
         fprintf(stderr, "%s: %s\n", program_name, strerror(errno));
-        // TODO: vol que faci exit() de tot si hi ha error?
         return MISHI_ERR;
     } else {
         /* procés pare: actualiza estats de jobs_list[0] */

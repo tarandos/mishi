@@ -21,9 +21,6 @@
 #include <unistd.h>
 
 /* =-------------------= configuracions =-------------------= */
-// TODO: eliminar això x entrega
-// clang-format off
-
 #define MISHI_OK     0
 #define MISHI_ERR    -1
 #define MISHI_EOF    2
@@ -77,9 +74,6 @@ struct info_job
     char cmd[COMMAND_LINE_SIZE]; // línea de comand associada
 };
 
-// TODO: veure si això pot ser útil
-// const char[] estats_possibles = {'N', 'E', 'D', 'F'};
-
 /* =-------------------= prototips =-------------------= */
 int execute(char **args);
 int execute_line(char *line);
@@ -119,7 +113,6 @@ struct info_job jobs_list[N_JOBS];
 /* nom del programa, es popula amb `argv[0]` a l'inici del programa */
 char program_name[COMMAND_LINE_SIZE];
 
-// clang-format on
 /* =-------------------= implementacions =-------------------= */
 
 /*
@@ -240,7 +233,6 @@ int execute_line(char *line) {
         launch_external(args);
     }
 
-    // TODO: què s hauria d retornar?
     return MISHI_OK;
 }
 
@@ -437,7 +429,6 @@ int launch_external(char **args) {
         /* Recorre todos los argumentos del cmd y mete espacios */
 		// TODO: enlloc d'això podem guardar la `line` inicial abans de ser dividida
         for (int i = 0; args[i] != NULL; i++) {
-            // TODO: strncat enlloc d strcat
             strcat(jobs_list[0].cmd, args[i]);
 
             if (args[i + 1] != NULL) {
