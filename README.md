@@ -29,7 +29,7 @@ make nivel3
 
 - afegir colors per missatges d'error.
 
-## Features
+## Canvis i afegits
 
 Hem afegit una comanda interna `help`, que mostra un petit missatge amb versió,
 nom del shell, grup i any, i mostra una llista amb totes les comandes internes
@@ -40,3 +40,5 @@ Els colors es poden desactivar amb la variable d'entorn `NO_COLOR` (motivat per 
 La `prompt` és RGB amb un arc de sant martí. Varia a cada pic.
 
 `internal_cd` des-tokenitza i té suport per caràcters d'escapada: cometes, comes volades i contrabarra (`"`, `'`, `\`).
+
+`is_output_redirection` retorna 1 si ho és (es troba un `>`), 0 si no ho és i -1 en cas que hi hagi hagut un error.

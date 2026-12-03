@@ -124,7 +124,6 @@ enum estat_job {
 };
 
 /* =-------------------= prototips =-------------------= */
-int execute(char **args);
 int execute_line(char *line);
 int is_output_redirection(char **args);
 int launch_external(char **args, int is_bg);
@@ -209,7 +208,7 @@ int main(int argc, const char **argv) {
 
     // x no liarla amb els colors
     char *no_color = getenv("NO_COLOR");
-    if (no_color != NULL && no_color[0] != '\0' && !isatty(STDOUT_FILENO))
+    if ((no_color != NULL && no_color[0] != '\0') || !isatty(STDOUT_FILENO))
         use_color = 0;
 
     // bucle principal
@@ -307,9 +306,8 @@ int execute_line(char *line) {
  * Booleà que troba a partir dels arguments si al final hi tenim un `>`.
  * retorna 1 (cert) si es tracta d'un redireccionament i substituirà l'argument
  * `>` per NULL.
- * retorna 0 (fals) altrament.
- * - si hi ha `>` i hi ha un error
- * - si no hi ha `>`
+ * retorna 0 (fals) si no hi ha redirecció.
+ * retorna -1 si hi ha un error.
  */
 int is_output_redirection(char **args) {
     for(size_t i = 0; args[i] != NULL; i++) {
@@ -352,7 +350,6 @@ int is_output_redirection(char **args) {
  */
 int launch_external(char **args, int is_bg) {
 
-    /* bloquejam SIGCHLD per que el reaper no actui abans de registrar el fill */
     pid_t pid;
 
     pid = fork(); /* a partir d'ara tenim 2 processos */
@@ -367,8 +364,7 @@ int launch_external(char **args, int is_bg) {
         signal(SIGINT, SIG_IGN);
         signal(SIGTSTP, SIG_IGN);
 
-        /* NOTA: retorna 0 per error i per "no hi ha redirecció" */
-        is_output_redirection(args);
+        if (is_output_redirection(args) == -1) exit(EXIT_FAILURE);
 
         /* execvp() executa els arguments */
         if (execvp(args[0], args) == -1) {
@@ -761,6 +757,9 @@ int internal_fg(char **args) {
     }
 
     /* si estava detingut, SIGCONT */
+    /* si envii SIGCONT aquí abans d moure a jobs_list[0] és possible que el
+     * procés acabi en aquell instant, el reaper el tracti com a background i
+     * `fg` es quedarà al pause() per sempre. */
     if (jobs_list[pos].estat == DETINGUT) {
         if (kill(jobs_list[pos].pid, SIGCONT) == -1) {
             fprintf(stderr, "%s: kill: %s\n", program_name, strerror(errno));
@@ -965,10 +964,11 @@ void reaper(int signum) {
                          : WIFSIGNALED(status) ? WTERMSIG(status)
                                                : 0;
                 /* aquí sí mostrar dades per stdout */
-                fprintf(stdout, "Finalitzat PID %d (%s) a jobs_list[%d] amb status %d\n", ended,
+                fprintf(stdout, "\nFinalitzat PID %d (%s) a jobs_list[%d] amb status %d\n", ended,
                         jobs_list[pos].cmd, pos, st);
-                write(STDOUT_FILENO, "\n", 1);
+                fflush(stdout);
                 jobs_list_remove(pos);
+                need_prompt = 1;
             }
         }
         DEBUG_PRINT("reaper() --> Enterrat procés amb PID %d. \n", ended);
@@ -1010,7 +1010,7 @@ int jobs_list_add(pid_t pid, char estado, char *cmd) {
     strncpy(jobs_list[n_jobs].cmd, cmd, COMMAND_LINE_SIZE - 1);
     jobs_list[n_jobs].cmd[COMMAND_LINE_SIZE - 1] = '\0';
 
-    fprintf(stdout, "\n[%d] %d\t%c\t%s\n", n_jobs, pid, estado, jobs_list[n_jobs].cmd);
+    fprintf(stdout, "[%d] %d\t%c\t%s\n", n_jobs, pid, estado, jobs_list[n_jobs].cmd);
     fflush(stdout);
 
     return MISHI_OK;
