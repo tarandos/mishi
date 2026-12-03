@@ -23,44 +23,44 @@
 
 /* =-------------------= configuracions =-------------------= */
 
-#define MISHI_OK     0
-#define MISHI_ERR    -1
-#define MISHI_EOF    2
+#define MISHI_OK 0
+#define MISHI_ERR -1
+#define MISHI_EOF 2
 
-#define MAX_PATH_LEN      128
+#define MAX_PATH_LEN 128
 #define COMMAND_LINE_SIZE 1024
-#define ARGS_SIZE         64
-#define N_JOBS			  64
-#define TOKEN_DELIMITER   " \t\r\n"
+#define ARGS_SIZE 64
+#define N_JOBS 64
+#define TOKEN_DELIMITER " \t\r\n"
 
 /* colors */
-#define RESET     "\x1b[0m"
-#define BOLD      "\x1b[1m"
-#define DIM       "\x1b[2m"
-#define ITALIC    "\x1b[3m"
+#define RESET "\x1b[0m"
+#define BOLD "\x1b[1m"
+#define DIM "\x1b[2m"
+#define ITALIC "\x1b[3m"
 #define UNDERLINE "\x1b[4m"
 
-#define BLACK     "\x1b[30m"
-#define RED       "\x1b[31m"
-#define GREEN     "\x1b[32m"
-#define YELLOW    "\x1b[33m"
-#define BLUE      "\x1b[34m"
-#define MAGENTA   "\x1b[35m"
-#define CYAN      "\x1b[36m"
-#define WHITE     "\x1b[37m"
-#define GRAY      "\x1B[38;2;176;174;174m"
+#define BLACK "\x1b[30m"
+#define RED "\x1b[31m"
+#define GREEN "\x1b[32m"
+#define YELLOW "\x1b[33m"
+#define BLUE "\x1b[34m"
+#define MAGENTA "\x1b[35m"
+#define CYAN "\x1b[36m"
+#define WHITE "\x1b[37m"
+#define GRAY "\x1B[38;2;176;174;174m"
 
-#define B_BLACK   "\x1b[90m"
-#define B_RED     "\x1b[91m"
-#define B_GREEN   "\x1b[92m"
-#define B_YELLOW  "\x1b[93m"
-#define B_BLUE    "\x1b[94m"
+#define B_BLACK "\x1b[90m"
+#define B_RED "\x1b[91m"
+#define B_GREEN "\x1b[92m"
+#define B_YELLOW "\x1b[93m"
+#define B_BLUE "\x1b[94m"
 #define B_MAGENTA "\x1b[95m"
-#define B_CYAN    "\x1b[96m"
-#define B_WHITE   "\x1b[97m"
+#define B_CYAN "\x1b[96m"
+#define B_WHITE "\x1b[97m"
 
 /* colors del arc de sant martí */
-const char *rainbow[] = { RED, B_YELLOW, GREEN, CYAN, BLUE, MAGENTA };
+const char *rainbow[] = {RED, B_YELLOW, GREEN, CYAN, BLUE, MAGENTA};
 
 int use_color = 1;
 int hue_offset = 15;
@@ -69,11 +69,16 @@ int hue_offset = 15;
 
 /* https://stackoverflow.com/a/1941336 */
 #ifdef DEBUG
-#define DEBUG_PRINT(...) do { \
-    fprintf(stderr, GRAY); fprintf(stderr, __VA_ARGS__); fprintf(stderr, RESET); \
-} while (0)
+#define DEBUG_PRINT(...)                                                                           \
+    do {                                                                                           \
+        fprintf(stderr, GRAY);                                                                     \
+        fprintf(stderr, __VA_ARGS__);                                                              \
+        fprintf(stderr, RESET);                                                                    \
+    } while (0)
 #else
-#define DEBUG_PRINT(...) do {} while (0)
+#define DEBUG_PRINT(...)                                                                           \
+    do {                                                                                           \
+    } while (0)
 #endif
 
 #define ARRAY_LEN(arr) (sizeof(arr) / sizeof(arr[0]))
@@ -100,7 +105,7 @@ struct builtin {
  */
 struct info_job {
     pid_t pid;
-    char estat; /* guarda char d'estat (veure enum estat_job a continuació) */
+    char estat;                  /* guarda char d'estat (veure enum estat_job a continuació) */
     char cmd[COMMAND_LINE_SIZE]; /* línea de comanda associada */
 };
 
@@ -114,10 +119,10 @@ struct info_job {
  * jobs_list[0].estat = 'F';
  */
 enum estat_job {
-     NINGUN     = 'N',
-     EXECUTANT  = 'E',
-     DETINGUT   = 'D',
-     FINALITZAT = 'F',
+    NINGUN = 'N',
+    EXECUTANT = 'E',
+    DETINGUT = 'D',
+    FINALITZAT = 'F',
 };
 
 /* =-------------------= prototips =-------------------= */
@@ -130,7 +135,7 @@ int parse_args(char *line, char **args);
 void strip_newline(char *line);
 
 /* jobs list */
-int is_background(char ** args);
+int is_background(char **args);
 int jobs_list_add(pid_t pid, char estado, char *cmd);
 int jobs_list_find(pid_t pid);
 int jobs_list_remove(int pos);
@@ -161,14 +166,9 @@ void print_rainbow(const char *s, size_t *idx, int bold);
 
 /* array que guarda tots els builtins disponibles (nom i punter a la funció) */
 struct builtin builtins[] = {
-    { "bg"     , internal_bg },
-    { "cd"     , internal_cd },
-    { "exit"   , internal_exit },
-    { "export" , internal_export },
-    { "fg"     , internal_fg },
-    { "help"   , internal_help },
-    { "jobs"   , internal_jobs },
-    { "source" , internal_source },
+    {"bg", internal_bg},         {"cd", internal_cd},   {"exit", internal_exit},
+    {"export", internal_export}, {"fg", internal_fg},   {"help", internal_help},
+    {"jobs", internal_jobs},     {"pwd", internal_pwd}, {"source", internal_source},
 };
 
 struct info_job jobs_list[N_JOBS];
@@ -211,8 +211,8 @@ int main(int argc, const char **argv) {
 
     // x no liarla amb els colors
     char *no_color = getenv("NO_COLOR");
-	if (no_color != NULL && no_color[0] != '\0' && !isatty(STDOUT_FILENO))
-		use_color = 0;
+    if (no_color != NULL && no_color[0] != '\0' && !isatty(STDOUT_FILENO))
+        use_color = 0;
 
     // bucle principal
     while (1) {
@@ -280,7 +280,6 @@ int execute_line(char *line) {
         return MISHI_OK;
     }
 
-
 #ifdef DEBUG /* mostrar args */
     fprintf(stderr, "[parse_args() -> ");
     for (size_t i = 0; args[i] != NULL; i++) {
@@ -329,7 +328,7 @@ int launch_external(char **args, int is_bg) {
         if (execvp(args[0], args) == -1) {
             if (errno == ENOENT) {
                 /* enlloc d 'no such file ...', que digui 'command not found' */
-            fprintf(stderr, "%s: command not found\n", args[0]);
+                fprintf(stderr, "%s: command not found\n", args[0]);
             } else {
                 fprintf(stderr, "%s: %s\n", args[0], strerror(errno));
             }
@@ -355,7 +354,8 @@ int launch_external(char **args, int is_bg) {
             strncpy(jobs_list[0].cmd, orig_line, COMMAND_LINE_SIZE);
 
             DEBUG_PRINT("PID fill: \t%d\n", pid);
-            DEBUG_PRINT("Comanda del fill en primer pla (jobs_list[0].cmd): %s\n", jobs_list[0].cmd);
+            DEBUG_PRINT("Comanda del fill en primer pla (jobs_list[0].cmd): %s\n",
+                        jobs_list[0].cmd);
 
             while (jobs_list[0].pid > 0) {
                 pause();
@@ -366,12 +366,11 @@ int launch_external(char **args, int is_bg) {
     return MISHI_OK;
 }
 
-
 /*
  * imprimeix el prompt a partir de les variables d'entorn USER i PWD
  */
 int print_prompt() {
-    const char *pwd  = getenv("PWD");
+    const char *pwd = getenv("PWD");
     const char *user = getenv("USER");
     const char *home = getenv("HOME");
 
@@ -382,18 +381,18 @@ int print_prompt() {
 
     /* si PWD està dins de $HOME, el mostram com a ~/... */
     const char *tilde = "";
-    const char *path  = pwd;
+    const char *path = pwd;
     if (home != NULL && home[0] != '\0') {
         size_t hlen = strlen(home);
         if (strncmp(pwd, home, hlen) == 0 && (pwd[hlen] == '\0' || pwd[hlen] == '/')) {
             tilde = "~";
-            path  = pwd + hlen;
+            path = pwd + hlen;
         }
     }
 
     // bàsic uns quants colors
-    //printf( "[" GREEN "%s" RESET GRAY " :: " RESET BLUE "%s%s" RESET "] " BOLD "$" RESET " ", user, tilde, path);
-    //return EXIT_SUCCESS;
+    // printf( "[" GREEN "%s" RESET GRAY " :: " RESET BLUE "%s%s" RESET "] " BOLD "$" RESET " ",
+    // user, tilde, path); return EXIT_SUCCESS;
 
     char buf[COMMAND_LINE_SIZE];
     snprintf(buf, sizeof buf, "[%s :: %s%s]", user, tilde, path);
@@ -404,7 +403,7 @@ int print_prompt() {
         // printf(" ");
         // print_rainbow("$", &idx, 1);
         // printf(" ");
-        
+
         size_t total = visible_len(buf) + 1; /* +1 pel '$' */
         print_gradient(buf, &idx, total, 0);
         printf(" ");
@@ -429,14 +428,14 @@ char *read_line(char *line) {
 
     while (fgets(line, COMMAND_LINE_SIZE, stdin) == NULL) {
         if (!feof(stdin) && errno == EINTR) {
-             /* interromput per un senyal: no és un error */
+            /* interromput per un senyal: no és un error */
             clearerr(stdin);
             if (need_prompt) {
                 need_prompt = 0;
                 print_prompt();
                 fflush(stdout);
             }
-            continue;   /* tornam a esperar input sense mostrar prompt */
+            continue; /* tornam a esperar input sense mostrar prompt */
         }
         /* si fgets() retorna NULL hi ha hagut un error o EOF */
         return NULL;
@@ -494,6 +493,7 @@ int internal_bg(char **args) {
  */
 int internal_cd(char **args) {
     const char *target;
+    char path[COMMAND_LINE_SIZE]; /* destí quan s hagi parsejat */
 
     if (args[1] == NULL) {
         /* cas que ens passen `cd` tot sol -> anar a $HOME */
@@ -502,20 +502,93 @@ int internal_cd(char **args) {
             fprintf(stderr, "%s: cd: HOME is not set\n", program_name);
             return MISHI_ERR;
         }
-    } else if (args[2] != NULL) {
-        /* cas que ens passen `cd` amb massa arguments */
-        fprintf(stderr, "%s: cd: too many arguments\n", program_name);
-        return MISHI_ERR;
-    } else if (strcmp(args[1], "-") == 0) {
-        /* cas que ens passen `cd -` -> anar a $OLDPWD */
-        target = getenv("OLDPWD");
-        if (target == NULL) {
-            fprintf(stderr, "%s: cd: OLDPWD is not set\n", program_name);
+    } else {
+        /* tornam a ajuntar args amb espais xq strtok s ha carregat el
+         * path x dins comes i backslashes */
+        char joined[COMMAND_LINE_SIZE];
+        size_t len = 0;
+
+        for (int i = 1; args[i] != NULL; i++) {
+            size_t n = strlen(args[i]);
+            if (len + n + 2 > sizeof joined) {
+                fprintf(stderr, "%s: cd: path too long\n", program_name);
+                return MISHI_ERR;
+            }
+            if (i > 1)
+                joined[len++] = ' ';
+            memcpy(joined + len, args[i], n);
+            len += n;
+        }
+        joined[len] = '\0';
+
+        /* ara recorrem joined x veure si hi ha quotes o no */
+        size_t p = 0;    /* posició d'escriptura dins `path` */
+        int n_words = 0; /* paraules separades per espais sense escapar */
+        int in_word = 0;
+        char quote = '\0'; /* '\0' = fora de comes; '"' o '\'' = dins */
+
+        for (size_t i = 0; joined[i] != '\0'; i++) {
+            char c = joined[i];
+
+            if (quote == '\'') {
+                /* dins '...': tot literal fins la propera ' */
+                if (c == '\'')
+                    quote = '\0';
+                else
+                    path[p++] = c;
+
+            } else if (quote == '"') {
+                /* dins "...": només s'escapen \" i \\ */
+                if (c == '"')
+                    quote = '\0';
+                else if (c == '\\' && (joined[i + 1] == '"' || joined[i + 1] == '\\'))
+                    path[p++] = joined[++i];
+                else
+                    path[p++] = c;
+
+            } else if (c == ' ') {
+                /* espai sense escapar: final de paraula */
+                in_word = 0;
+
+            } else {
+                if (!in_word) {
+                    in_word = 1;
+                    if (++n_words > 1)
+                        break; /* massa arguments */
+                }
+
+                if (c == '"' || c == '\'')
+                    quote = c;
+                else if (c == '\\')
+                    /* `\x` -> x. Si és el darrer caràcter, és un `\ ` final
+                     * (strtok s'ha menjat l'espai): afegim l'espai. */
+                    path[p++] = (joined[i + 1] != '\0') ? joined[++i] : ' ';
+                else
+                    path[p++] = c;
+            }
+        }
+
+        if (n_words > 1) {
+            fprintf(stderr, "%s: cd: too many arguments\n", program_name);
             return MISHI_ERR;
         }
-    } else {
-        /* tots els altres casos: `cd ex_dir` */
-        target = args[1];
+        if (quote != '\0') {
+            fprintf(stderr, "%s: cd: unterminated quote (%c)\n", program_name, quote);
+            return MISHI_ERR;
+        }
+        path[p] = '\0';
+
+        if (strcmp(path, "-") == 0) {
+            /* cas que ens passen `cd -` -> anar a $OLDPWD */
+            target = getenv("OLDPWD");
+            if (target == NULL) {
+                fprintf(stderr, "%s: cd: OLDPWD is not set\n", program_name);
+                return MISHI_ERR;
+            }
+        } else {
+            /* tots els altres casos: `cd ex_dir` */
+            target = path;
+        }
     }
 
     if (chdir(target) != 0) {
@@ -524,7 +597,7 @@ int internal_cd(char **args) {
     }
 
     /* Actualitzar PWD i OLDPWD. */
-    char buf[MAX_PATH_LEN*2]; // 128 m ha parescut poc
+    char buf[MAX_PATH_LEN * 2]; // 128 m ha parescut poc
     if (getcwd(buf, sizeof buf) == NULL) {
         fprintf(stderr, "%s: cd: getcwd: %s\n", program_name, strerror(errno));
         return MISHI_ERR;
@@ -621,8 +694,8 @@ int internal_help(char **args) {
 int internal_jobs(char **args) {
     (void)args;
     for (int i = 1; i <= n_jobs; i++) {
-        fprintf(stdout, "[%d] %d\t%c\t%s\n", i, jobs_list[i].pid,
-               jobs_list[i].estat, jobs_list[i].cmd);
+        fprintf(stdout, "[%d] %d\t%c\t%s\n", i, jobs_list[i].pid, jobs_list[i].estat,
+                jobs_list[i].cmd);
     }
     return MISHI_OK;
 }
@@ -632,12 +705,12 @@ int internal_jobs(char **args) {
  */
 int internal_pwd(char **args) {
     (void)args;
-    const char *pwd  = getenv("PWD");
+    const char *pwd = getenv("PWD");
 
     if (pwd == NULL)
         pwd = "";
 
-    fprintf(stdout, "%s", pwd);
+    fprintf(stdout, "%s\n", pwd);
     return MISHI_OK;
 }
 
@@ -673,7 +746,6 @@ int internal_source(char **args) {
     fclose(file);
     return MISHI_OK;
 }
-
 
 /* ------------------- signal handling ------------------- */
 
@@ -717,15 +789,15 @@ void ctrlc(int signum) {
  */
 void ctrlz(int signum) {
     (void)signum;
-    signal(SIGTSTP, ctrlz); /* reassignam el hanlder al senyal */ 
+    signal(SIGTSTP, ctrlz); /* reassignam el hanlder al senyal */
 
     if (jobs_list[0].pid <= 0) {
         /* si no hi ha procés en fg */
         DEBUG_PRINT("\nSIGSTOP no enviada: no hay proceso en foreground\n");
         return;
     }
-            
-    if (strcmp(jobs_list[0].cmd, program_name) == 0) { 
+
+    if (strcmp(jobs_list[0].cmd, program_name) == 0) {
         /* si som noltros mateixos */
         DEBUG_PRINT("\nSIGSTOP no enviada: el proceso en foreground es el shell\n");
         return;
@@ -746,7 +818,6 @@ void ctrlz(int signum) {
     jobs_list[0].estat = NINGUN;
     memset(jobs_list[0].cmd, '\0', sizeof(jobs_list[0].cmd));
 }
-
 
 /*
  * es crida per SIGCHLD i elimina el PID del fill de la llista de jobs
@@ -774,10 +845,12 @@ void reaper(int signum) {
         } else {
             int pos = jobs_list_find(ended);
             if (pos > 0) {
-                int st = WIFEXITED(status)   ? WEXITSTATUS(status)
-                       : WIFSIGNALED(status) ? WTERMSIG(status) : 0;
+                int st = WIFEXITED(status)     ? WEXITSTATUS(status)
+                         : WIFSIGNALED(status) ? WTERMSIG(status)
+                                               : 0;
                 /* aquí sí mostrar dades per stdout */
-                fprintf(stdout, "Finalitzat PID %d (%s) a jobs_list[%d] amb status %d\n", ended, jobs_list[pos].cmd, pos, st);
+                fprintf(stdout, "Finalitzat PID %d (%s) a jobs_list[%d] amb status %d\n", ended,
+                        jobs_list[pos].cmd, pos, st);
                 write(STDOUT_FILENO, "\n", 1);
                 jobs_list_remove(pos);
             }
@@ -793,9 +866,10 @@ void reaper(int signum) {
  */
 int is_background(char **args) {
     int i = 0;
-    while (args[i] != NULL) i++;
+    while (args[i] != NULL)
+        i++;
     if (i > 0 && strcmp(args[i - 1], "&") == 0) {
-        args[i - 1] = NULL;   /* execvp() no ha de rebre el '&' */
+        args[i - 1] = NULL; /* execvp() no ha de rebre el '&' */
         return 1;
     }
     return 0;
@@ -832,7 +906,8 @@ int jobs_list_add(pid_t pid, char estado, char *cmd) {
  */
 int jobs_list_find(pid_t pid) {
     for (int i = 1; i <= n_jobs; i++) {
-        if (jobs_list[i].pid == pid) return i;
+        if (jobs_list[i].pid == pid)
+            return i;
     }
     return -1;
 }
@@ -844,11 +919,12 @@ int jobs_list_find(pid_t pid) {
  * retorna MISHI_OK altrament
  */
 int jobs_list_remove(int pos) {
-    if (pos < 1 || pos > n_jobs) return MISHI_ERR;
+    if (pos < 1 || pos > n_jobs)
+        return MISHI_ERR;
 
     if (pos != n_jobs) {
         /* el darrer ocupa el forat */
-        jobs_list[pos] = jobs_list[n_jobs];   
+        jobs_list[pos] = jobs_list[n_jobs];
     }
 
     memset(&jobs_list[n_jobs], 0, sizeof(jobs_list[n_jobs]));
@@ -857,7 +933,6 @@ int jobs_list_remove(int pos) {
     n_jobs--;
     return MISHI_OK;
 }
-
 
 /* ------------------- colors ------------------- */
 /* https://en.wikipedia.org/wiki/ANSI_escape_code
@@ -870,19 +945,43 @@ int jobs_list_remove(int pos) {
  */
 void hue_to_rgb(int h, int *r, int *g, int *b) {
     hue_offset += 15;
-    int max_val = 220;  // 255 és uuna mica massa
-    int min_val = 60;   // 0 tb
+    int max_val = 220; // 255 és uuna mica massa
+    int min_val = 60;  // 0 tb
     h = (h + hue_offset) % 360;
-    int up   = max_val * (h % 60) / 60;
+    int up = max_val * (h % 60) / 60;
     int down = max_val - up;
 
     switch (h / 60) {
-    case 0:  *r = max_val;  *g = up;        *b = min_val;   break;
-    case 1:  *r = down;     *g = max_val;   *b = min_val;   break;
-    case 2:  *r = min_val;  *g = max_val;   *b = up;        break;
-    case 3:  *r = min_val;  *g = down;      *b = max_val;   break;
-    case 4:  *r = up;       *g = min_val;   *b = max_val;   break;
-    default: *r = max_val;  *g = min_val;   *b = down;      break;
+        case 0:
+            *r = max_val;
+            *g = up;
+            *b = min_val;
+            break;
+        case 1:
+            *r = down;
+            *g = max_val;
+            *b = min_val;
+            break;
+        case 2:
+            *r = min_val;
+            *g = max_val;
+            *b = up;
+            break;
+        case 3:
+            *r = min_val;
+            *g = down;
+            *b = max_val;
+            break;
+        case 4:
+            *r = up;
+            *g = min_val;
+            *b = max_val;
+            break;
+        default:
+            *r = max_val;
+            *g = min_val;
+            *b = down;
+            break;
     }
 }
 
@@ -891,11 +990,11 @@ size_t visible_len(const char *s) {
     size_t n = 0;
     for (; *s != '\0'; s++) {
         unsigned char c = (unsigned char)*s;
-        if (c != ' ' && (c & 0xC0) != 0x80) n++;
+        if (c != ' ' && (c & 0xC0) != 0x80)
+            n++;
     }
     return n;
 }
-
 
 /*
  * escriu `s` amb un degradat: el tó va de 0 (vermell) a 300 (magenta)
